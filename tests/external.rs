@@ -71,11 +71,11 @@ fn regaining_focus_reloads_clean_files_and_reports_the_rest() {
         "gone.txt was deleted; edited.txt changed on disk"
     );
     // A file whose option turns reloading off is only reported.
-    std::fs::write(&kept, "new\n").unwrap();
     r.command(Command::Named(
         "buffer ".to_owned() + &kept.display().to_string(),
     ));
     r.command(Command::Named("set-local auto-reload false".into()));
+    std::fs::write(&kept, "new\n").unwrap();
     r.command(Command::Named("check-files".into()));
     assert_eq!(text_of(&r, &kept).unwrap(), "old\n");
     assert!(
@@ -83,4 +83,36 @@ fn regaining_focus_reloads_clean_files_and_reports_the_rest() {
         "{}",
         r.message()
     );
+}
+
+#[test]
+fn entering_a_buffer_checks_only_the_file_it_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("first.txt");
+    let second = dir.path().join("second.txt");
+    for path in [&first, &second] {
+        std::fs::write(path, "old\n").unwrap();
+    }
+    let mut r = Runtime::new(dir.path().to_owned()).unwrap();
+    open(&mut r, &first);
+    open(&mut r, &second);
+    for path in [&first, &second] {
+        std::fs::write(path, "new\n").unwrap();
+    }
+
+    r.command(Command::Named(format!("buffer {}", first.display())));
+    assert_eq!(text_of(&r, &first).as_deref(), Some("new\n"));
+    assert_eq!(text_of(&r, &second).as_deref(), Some("old\n"));
+}
+
+#[test]
+fn shell_completion_checks_open_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("file.txt");
+    std::fs::write(&path, "old\n").unwrap();
+    let mut r = Runtime::new(dir.path().to_owned()).unwrap();
+    open(&mut r, &path);
+
+    r.command(Command::Shell("echo new > file.txt".into()));
+    wait(&mut r, |r| text_of(r, &path).as_deref() == Some("new\n"));
 }

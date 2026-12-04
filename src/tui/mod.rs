@@ -410,6 +410,7 @@ pub fn run(args: host::Args) -> io::Result<()> {
             }
             if suspend || runtime.take_suspend() {
                 reader.pause(|| screen.suspend())?;
+                runtime.resumed();
                 // The shell drew over the screen; paint all of it again.
                 terminal.clear()?;
                 resumed = true;

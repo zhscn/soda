@@ -96,6 +96,7 @@ pub struct Runtime {
     hooking: bool,
     /// When the last key came, until the idle hook has run for it.
     idle: Option<Duration>,
+    check_files_pending: bool,
     /// Recent messages, oldest first, and the one last recorded.
     messages: std::collections::VecDeque<String>,
     logged: String,
@@ -169,6 +170,7 @@ impl Runtime {
             restored: String::new(),
             restores: vec![],
             seen: Default::default(),
+            check_files_pending: false,
             quit: false,
             restart: false,
             suspend: false,
@@ -575,6 +577,30 @@ impl Runtime {
         self.state.remember(path.to_owned(), line, column);
         self.layers.set_recent_files(self.state.recent());
     }
+    /// Checks for external changes after the terminal resumes from suspension.
+    #[cfg(feature = "tui")]
+    pub(crate) fn resumed(&mut self) {
+        self.check_files_pending = true;
+        self.settle(self.epoch.elapsed());
+    }
+
+    fn check_files(&mut self, document: Option<crate::editor::DocumentId>, time: Duration) {
+        let mut response = Response::default();
+        crate::interaction::check_files(&self.app, &self.app.root(), &mut response, document);
+        // A reload failure for one file should not prevent checking the rest.
+        for event in std::mem::take(&mut response.events) {
+            self.reduce(event, time);
+        }
+        self.respond(response, time);
+    }
+
+    fn active_document(&self) -> Option<crate::editor::DocumentId> {
+        self.app
+            .active_view()
+            .and_then(|id| self.app.view(id))
+            .map(|view| view.document_id)
+    }
+
     /// Ends an operation: runs hooks, then records a new message in the log.
     fn settle(&mut self, time: Duration) {
         if self.hooking {
@@ -590,6 +616,10 @@ impl Runtime {
                 },
                 time,
             );
+        }
+        if self.check_files_pending && self.layer().is_none() {
+            self.check_files_pending = false;
+            self.check_files(None, time);
         }
         self.run_hooks(time);
         self.find_paren();
@@ -744,10 +774,21 @@ impl Runtime {
         {
             self.load_clipboard();
         }
+        let previous = self.active_document();
         match self.app.dispatch(event) {
             Ok(update) => {
+                let entered = self.active_document().filter(|document| {
+                    Some(*document) != previous
+                        && !update.notices.iter().any(|notice| {
+                            matches!(notice, Notice::Opened(view) if Some(*view) == self.app.active_view())
+                        })
+                });
                 self.store_clipboard();
-                self.accept(update, time)
+                let accepted = self.accept(update, time);
+                if let Some(document) = entered {
+                    self.check_files(Some(document), time);
+                }
+                accepted
             }
             Err(error) => {
                 self.failed = true;
@@ -1355,6 +1396,7 @@ impl Runtime {
             text.push_str(line);
         }
         if let Some(exit) = &output.exit {
+            self.check_files_pending = true;
             text.push_str(&format!("\n\n[{exit}]"));
             self.message = format!("{}: {exit}", output.command);
             self.dirty = true;
@@ -1427,6 +1469,7 @@ impl Runtime {
             }
             (Err(error), _) => self.message = format!("{name}: {error}"),
         }
+        self.check_files_pending = true;
     }
 }
 

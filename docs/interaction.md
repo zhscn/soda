@@ -686,7 +686,7 @@ trim_trailing_whitespace = false
 
 ### 磁盘上的变化
 
-终端重新获得焦点时（以及 `check-files`），逐个比较打开的文件与加载或保存时的磁盘内容：
+窗口或终端重新获得焦点、外壳命令结束、终端从挂起恢复或执行 `check-files` 时，Soda 检查打开的文件。切回已打开的缓冲区时，只检查进入的缓冲区。检查时将磁盘内容与上次加载或保存时的内容比较：
 
 - 内容变了、文档没有未保存的编辑、`auto-reload` 为 true（默认）时直接重新加载，光标和撤销历史保留。
 - 文档有未保存的编辑或 `auto-reload` 为 false 时，只报告 `PATH changed on disk`；之后可以 `reload discard` 采用磁盘内容，或者保存（会因内容冲突失败，需要先决定）。

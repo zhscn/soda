@@ -18,6 +18,7 @@ pub mod modal;
 pub mod snippet;
 pub use commands::Command;
 mod file_commands;
+pub(crate) use file_commands::check_files;
 pub use file_commands::{Departure, FileCommand, SaveAnswer, show};
 mod window_commands;
 pub use window_commands::WindowCommand;

@@ -98,13 +98,21 @@ fn prompt_directory(directory: &Path) -> String {
         shown + "/"
     }
 }
-fn check_files(app: &Application, file_root: &Path, response: &mut Response) {
+pub(crate) fn check_files(
+    app: &Application,
+    file_root: &Path,
+    response: &mut Response,
+    only: Option<DocumentId>,
+) {
     // Focus comes back often; the message stays unless something changed.
     response.message = Message::Keep;
     response.redraw = false;
     let workspace = app.workspace();
     let mut changed = vec![];
-    for document in workspace.documents() {
+    for document in workspace
+        .documents()
+        .filter(|id| only.is_none_or(|only| *id == only))
+    {
         if workspace.is_saving(document)
             || !workspace.externally_modified(document).unwrap_or(false)
         {
@@ -468,7 +476,7 @@ impl Layers {
             }
             FileCommand::CheckFiles => {
                 // Unlike other commands, an empty check keeps the message.
-                check_files(app, file_root, &mut response);
+                check_files(app, file_root, &mut response, None);
                 return Ok(super::InputResult::Handled(response));
             }
         }
