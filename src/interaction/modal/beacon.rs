@@ -477,11 +477,12 @@ struct Lines {
 }
 impl Lines {
     fn new(text: &crate::core::Snapshot, grab: &Range<usize>) -> Self {
-        // A grab that ends at a line's start does not reach that line.
         let first = text.line_of(grab.start).unwrap();
-        let last = text
-            .line_of(grab.end.saturating_sub(1).max(grab.start))
-            .unwrap();
+        let mut last = text.line_of(grab.end).unwrap();
+        // A grab that ends at a line's start does not reach that line.
+        if last > first && text.line_start(last) == Some(grab.end) {
+            last -= 1;
+        }
         Self { first, last }
     }
     fn around(&self, line: usize) -> impl Iterator<Item = usize> {

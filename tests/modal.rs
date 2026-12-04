@@ -678,6 +678,13 @@ fn a_caret_gives_carets_in_the_same_character_column() {
     assert_eq!(r.beacons(), vec![6..6, 12..12]);
 }
 #[test]
+fn beacon_grab_can_end_after_a_multibyte_character() {
+    let mut r = runtime("|ab\ncé\n");
+    keys(&mut r, "eeG M-< C-e");
+    assert_eq!(r.grab(), Some(0..6));
+    assert_eq!(r.beacons(), vec![6..6]);
+}
+#[test]
 fn words_give_carets_at_their_ends_and_the_selection_shrinks() {
     // Forward: the end of each word, the main selection a caret.
     let mut r = runtime("|ab cd\nef gh\n");
