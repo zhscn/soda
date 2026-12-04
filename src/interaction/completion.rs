@@ -755,6 +755,8 @@ impl State {
             (None, false) => caret,
         };
         let range = from..to;
+        // The candidate's byte distances may outlive edits to the line.
+        text.get(range.clone())?;
         Some(Accepted {
             view: session.view,
             edits: extra_changes(&snapshot, &item.edits, &range),

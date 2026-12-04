@@ -5,6 +5,7 @@ use crate::{
     editor::Command as EditCommand,
 };
 use std::time::Duration;
+use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Debug)]
 pub enum InsertCommand {
@@ -128,8 +129,9 @@ impl Layers {
         let editor = app.workspace().editor(document).unwrap();
         let snapshot = editor.model().document().snapshot();
         let whole = snapshot.text();
-        let before = whole[range.start..caret].chars().count();
-        let after = whole[selected..range.end].chars().count();
+        // Backspace and Delete each remove a grapheme during replay.
+        let before = whole[range.start..caret].graphemes(true).count();
+        let after = whole[selected..range.end].graphemes(true).count();
         for key in std::iter::repeat_n(Key::Backspace, before)
             .chain(std::iter::repeat_n(Key::Delete, after))
         {

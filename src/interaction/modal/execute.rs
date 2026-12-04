@@ -89,15 +89,6 @@ fn walk_things(
     }
     Some(from)
 }
-/// Where a find or till selection ends at a found character: past it going
-/// forward to it, or going back till it.
-fn found_end(found: usize, ch: char, till: bool, backward: bool) -> usize {
-    if till == backward {
-        found + ch.len_utf8()
-    } else {
-        found
-    }
-}
 fn tx(text: &Snapshot, changes: Vec<Change>, caret: usize) -> Transaction {
     let mut tx = Transaction::new(text.version(), changes);
     tx.selection = Some(Selection::caret(caret));
@@ -655,7 +646,7 @@ impl Layers {
         let Some(found) = text::find(at.text, from, ch, count, backward) else {
             return response.modal_failure(&format!("{ch} not found"));
         };
-        let to = found_end(found, ch, till, backward);
+        let to = text::find_endpoint(at.text, found, till, backward);
         let kind = if till { Kind::Till } else { Kind::Find };
         self.select(
             at,
@@ -691,13 +682,13 @@ impl Layers {
                 })
             }
             Kind::Find | Kind::Till => self.modal.last_find.and_then(|find| {
-                let from = if tag.kind == Kind::Till {
-                    text::next(at.text, head)
-                } else {
-                    head
+                let from = match (tag.kind, backward) {
+                    (Kind::Till, false) => text::next(at.text, head),
+                    (Kind::Till, true) => text::prev(at.text, head),
+                    _ => head,
                 };
                 let found = text::find(at.text, from, find.ch, count, backward)?;
-                Some(found_end(found, find.ch, find.till, backward))
+                Some(text::find_endpoint(at.text, found, find.till, backward))
             }),
             _ => None,
         }

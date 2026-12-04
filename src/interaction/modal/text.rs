@@ -177,6 +177,14 @@ pub(crate) fn find(
         }
     }
 }
+/// Forward find and backward till stop after the matched grapheme.
+pub(super) fn find_endpoint(text: &Snapshot, found: usize, till: bool, backward: bool) -> usize {
+    if till == backward {
+        next(text, found)
+    } else {
+        found
+    }
+}
 /// The string on the line around `at`, between quotes of any kind.
 pub(crate) fn quoted(text: &Snapshot, at: usize, inner: bool) -> Option<Range<usize>> {
     let line = text.line_content_range(text.line_of(at)?)?;

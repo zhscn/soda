@@ -166,6 +166,21 @@ fn finding_crosses_lines_and_digits_repeat_it() {
     ]);
 }
 #[test]
+fn find_and_till_end_at_grapheme_boundaries() {
+    cases(&[
+        ("|a👩‍💻b👩‍🔬c\n", "f👩", "[a👩‍💻]|b👩‍🔬c\n"),
+        ("|a👩‍💻b👩‍🔬c\n", "f👩1", "[a👩‍💻b👩‍🔬]|c\n"),
+        ("a👩‍💻b|c\n", "-t👩", "a👩‍💻|[b]c\n"),
+        ("a👩‍💻b👩‍🔬c|d\n", "-t👩1", "a👩‍💻|[b👩‍🔬c]d\n"),
+    ]);
+}
+#[test]
+fn beacon_find_replays_after_whole_graphemes() {
+    let mut r = runtime("|a👩‍💻b\nc👩‍🔬d\n");
+    keys(&mut r, "eeG M-< f👩 iX ESC");
+    assert_eq!(plain(&r), "a👩‍💻Xb\nc👩‍🔬Xd\n");
+}
+#[test]
 fn cancel_drops_the_selection_and_pop_goes_back() {
     cases(&[
         ("|ab cd\n", "w ESC", "ab| cd\n"),
@@ -671,11 +686,24 @@ fn beacon_follows_the_caret_in_and_out_of_the_grab() {
     assert_eq!(r.edit_mode(), EditMode::Normal);
 }
 #[test]
-fn a_caret_gives_carets_in_the_same_character_column() {
-    // Columns count characters, so a tab is one; short lines have none.
+fn a_caret_skips_short_lines_and_columns_inside_tabs() {
     let mut r = runtime("|abc\n\tbc\nx\nabcd\n");
     keys(&mut r, "eeeeG M-< C-f C-f");
-    assert_eq!(r.beacons(), vec![6..6, 12..12]);
+    assert_eq!(r.beacons(), vec![12..12]);
+}
+#[test]
+fn beacon_insert_replays_at_aligned_columns_in_a_wide_text_table() {
+    let mut r = runtime(
+        "|维度      │ A\n──────────┼──\n中心      │ B\n反向索引  │ C\n交互      │ D\n对模型    │ E\n",
+    );
+    keys(
+        &mut r,
+        "eeeeeeG M-< jjj C-f C-f C-f C-f C-f C-f i DEL DEL ESC",
+    );
+    assert_eq!(
+        plain(&r),
+        "维度    │ A\n────────┼──\n中心    │ B\n反向索引│ C\n交互    │ D\n对模型  │ E\n"
+    );
 }
 #[test]
 fn beacon_grab_can_end_after_a_multibyte_character() {

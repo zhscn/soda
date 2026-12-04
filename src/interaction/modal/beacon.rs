@@ -17,8 +17,10 @@ use crate::interaction::MacroCommand;
 use crate::{
     application::ClipboardAction,
     application::{Application, Event},
-    core::Association,
-    core::{Change, Selection, Transaction},
+    core::{
+        Association, ByteOffset, Change, Selection, Transaction, logical_column_at,
+        offset_at_logical_column,
+    },
     editor::Command as Edit,
     editor::{Document, DocumentId, DocumentUpdate},
     interaction::{Command, EditMode, Layers, Response, UserInput},
@@ -188,33 +190,37 @@ impl Layers {
             (ranges, BeaconShape::default(), true)
         };
         let lines = Lines::new(text, &grab);
+        let tab_width = at.document.whitespace().tab_width;
+        let column_at = |offset| logical_column_at(text, ByteOffset(offset), tab_width).unwrap();
+        let at_column = |line, column| {
+            let offset = offset_at_logical_column(text, line, column, tab_width).ok()?;
+            // The column lookup can stop at the end of a short line or at
+            // the start of a wide character or tab that spans the column.
+            (column_at(offset.0) == column).then_some(offset.0)
+        };
         match self
             .modal
             .tag(at.selection)
             .map(|tag| (tag.kind, tag.expand))
         {
-            // A caret, or a selection of no kind: carets in the same column,
-            // counted in characters, of the other lines.
+            // A caret, or a selection of no kind: carets in the same display
+            // column of the other lines.
             None => {
-                let column = char_column(text, head);
+                let column = column_at(head);
                 let line = text.line_of(head).unwrap();
-                let mut walk = text.walk_lines();
                 let offsets = lines
                     .around(line)
-                    .filter_map(|other| at_column(&mut walk, other, column))
+                    .filter_map(|other| at_column(other, column))
                     .filter(|offset| grab.start <= *offset && *offset <= grab.end)
                     .collect();
                 carets(offsets)
             }
             Some((Kind::Char, true)) => {
-                let (from, to) = (char_column(text, main.start), char_column(text, main.end));
+                let (from, to) = (column_at(main.start), column_at(main.end));
                 let line = text.line_of(head).unwrap();
-                let mut walk = text.walk_lines();
                 let ranges = lines
                     .around(line)
-                    .filter_map(|other| {
-                        Some(at_column(&mut walk, other, from)?..at_column(&mut walk, other, to)?)
-                    })
+                    .filter_map(|other| Some(at_column(other, from)?..at_column(other, to)?))
                     .filter(|range| grab.start <= range.start && range.end <= grab.end)
                     .collect();
                 (ranges, shape((Kind::Char, true)), false)
@@ -280,22 +286,20 @@ impl Layers {
                 let Some(find) = self.modal.last_find else {
                     return (vec![], BeaconShape::default(), false);
                 };
-                let width = find.ch.len_utf8();
                 let mut offsets = vec![];
                 let mut from = grab.start;
                 while let Some(found) = text::find(text, from, find.ch, 1, false) {
-                    if found + width > grab.end {
+                    let end = text::next(text, found);
+                    if end > grab.end {
                         break;
                     }
-                    // Past the character going forward, on it going back; a
-                    // till stops short of it from either side.
-                    offsets.push(match (kind == Kind::Till, backward) {
-                        (false, false) => found + width,
-                        (false, true) => found,
-                        (true, false) => found,
-                        (true, true) => found + width,
-                    });
-                    from = found + width;
+                    offsets.push(text::find_endpoint(
+                        text,
+                        found,
+                        kind == Kind::Till,
+                        backward,
+                    ));
+                    from = end;
                 }
                 carets(offsets)
             }
@@ -398,15 +402,15 @@ impl Layers {
             .commands
             .push(Command::Modal(Action::PlayAtBeacons));
     }
-    /// Plays the keys at each other place, last first so that earlier ones
-    /// hold, as one undo step, as `meow--beacon-apply-command`. A caret is
-    /// a caret; a selection has the shape the main one had.
+    /// Replays the keys as one undo step. The queued commands use byte
+    /// offsets, so editing from the end keeps the earlier offsets valid.
     pub(super) fn play_at_beacons(&mut self, at: &Place, response: &mut Response) {
         let Some(play) = self.modal.play.take() else {
             return;
         };
         let shape = self.modal.beacon_shape;
-        let targets = self.modal.beacons.resolve(at.document);
+        let mut targets = self.modal.beacons.resolve(at.document);
+        targets.sort_unstable_by_key(|range| range.start);
         // The anchor goes in `start`, the head in `end`, whichever is first.
         self.modal.held = position(at.document, at.selection.anchor)
             .zip(position(at.document, at.selection.head))
@@ -488,25 +492,6 @@ impl Lines {
     fn around(&self, line: usize) -> impl Iterator<Item = usize> {
         (line + 1..=self.last).chain(self.first..line.min(self.last + 1))
     }
-}
-/// The characters from the start of the line to `offset`.
-fn char_column(text: &crate::core::Snapshot, offset: usize) -> usize {
-    let line = text.line_of(offset).unwrap();
-    let start = text.line_start(line).unwrap();
-    text.byte_slice(start..offset)
-        .unwrap()
-        .to_string()
-        .chars()
-        .count()
-}
-/// The place `column` characters into `line`, if the line is that long.
-fn at_column(walk: &mut crate::core::LineWalk, line: usize, column: usize) -> Option<usize> {
-    let (range, content) = walk.content(line)?;
-    let mut chars = content
-        .char_indices()
-        .map(|(at, _)| at)
-        .chain([content.len()]);
-    chars.nth(column).map(|at| range.start + at)
 }
 /// The matches of `query` in the grab but the main selection's.
 fn matches(

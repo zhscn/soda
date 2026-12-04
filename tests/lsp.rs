@@ -762,6 +762,18 @@ fn completion_ranges_say_how_far_enter_and_tab_replace() {
     assert_eq!(text(&f.r), "qq_replaceil\n");
 }
 #[test]
+fn completion_macro_deletes_one_grapheme_per_key() {
+    let Some(mut f) = open("e\u{301}x\ne\u{301}x\n") else {
+        return;
+    };
+    keys(&mut f.r, "<f3> iqq");
+    wait(&mut f.r, |r| r.completion_popup().is_some());
+    keys(&mut f.r, "TAB ESC <f4>");
+    assert_eq!(text(&f.r), "qq_replacex\ne\u{301}x\n");
+    keys(&mut f.r, "C-n C-a <f4>");
+    assert_eq!(text(&f.r), "qq_replacex\nqq_replacex\n");
+}
+#[test]
 fn a_selected_candidate_is_resolved_and_a_commit_character_accepts_it() {
     let Some(mut f) = open("tail\n") else { return };
     f.r.command(Command::SetMode(EditMode::Insert));
