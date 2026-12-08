@@ -9,6 +9,7 @@ log = open(os.environ["FAKE_LSP_LOG"], "a", buffering=1)
 texts = {}
 held_inlays = []
 encoding = "utf-16"
+completion_resolve_properties = []
 
 
 def read():
@@ -67,6 +68,8 @@ while True:
     method = message.get("method", "")
     params = message.get("params", {})
     if method == "initialize":
+        completion = params["capabilities"]["textDocument"]["completion"]
+        completion_resolve_properties = completion["completionItem"]["resolveSupport"]["properties"]
         log.write("initialize %s\n" % params["rootUri"])
         log.write("init %s\n" % json.dumps(params.get("initializationOptions")))
         gate = (params.get("initializationOptions") or {}).get("waitFor")
@@ -192,11 +195,14 @@ while True:
         def span(start, end):
             return {"start": {"line": line, "character": start},
                     "end": {"line": line, "character": end}}
+        documented = {"label": "qq_doc", "commitCharacters": ["."], "data": 7}
+        if "detail" not in completion_resolve_properties:
+            documented["detail"] = "int"
         answer(message, {"isIncomplete": False, "items": [
             {"label": "qq_replace", "textEdit": {
                 "newText": "qq_replace", "insert": span(character - 2, character),
                 "replace": span(character - 2, character + 2)}},
-            {"label": "qq_doc", "commitCharacters": ["."], "data": 7},
+            documented,
             {"label": " server_call(int a)", "filterText": "server_call",
              "insertTextFormat": 2, "textEdit": {
                  "newText": "server_call(${1:int a})", "range": spot("", 0, 0)["range"]}},
@@ -208,7 +214,8 @@ while True:
     elif method == "completionItem/resolve":
         log.write("resolve %s\n" % json.dumps(params.get("data")))
         params["documentation"] = {"kind": "plaintext", "value": "Some docs"}
-        params["detail"] = "resolved"
+        if "detail" in completion_resolve_properties:
+            params["detail"] = "int"
         answer(message, params)
     elif method == "$/cancelRequest":
         log.write("cancel %s\n" % json.dumps(params["id"]))

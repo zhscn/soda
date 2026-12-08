@@ -782,13 +782,18 @@ fn a_selected_candidate_is_resolved_and_a_commit_character_accepts_it() {
         r.completion_popup()
             .is_some_and(|popup| popup.rows.len() == 2)
     });
+    let popup = f.r.completion_popup().unwrap();
+    let documented = popup.rows.iter().find(|row| row.label == "qq_doc").unwrap();
+    assert_eq!(documented.detail, "int");
+    assert!(!documented.selected);
+    assert!(documented.doc.is_empty());
     keys(&mut f.r, "<down> <down>");
     wait(&mut f.r, |r| {
         r.completion_popup().is_some_and(|popup| {
             popup
                 .rows
                 .iter()
-                .any(|row| row.selected && row.doc == "Some docs" && row.detail == "resolved")
+                .any(|row| row.selected && row.doc == "Some docs" && row.detail == "int")
         })
     });
     assert!(f.log().contains("resolve 7"), "{}", f.log());

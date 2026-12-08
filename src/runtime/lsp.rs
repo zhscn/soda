@@ -327,7 +327,8 @@ fn initialize(root: &Path, init: &Value) -> Value {
                             "commitCharactersSupport": true,
                             "insertReplaceSupport": true,
                             "documentationFormat": ["plaintext"],
-                            "resolveSupport": { "properties": ["documentation", "detail"] },
+                            // The list needs detail before a candidate is selected.
+                            "resolveSupport": { "properties": ["documentation"] },
                         },
                         "completionList": { "itemDefaults": ["commitCharacters", "editRange"] },
                     },
